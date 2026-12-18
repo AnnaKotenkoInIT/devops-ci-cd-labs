@@ -1,0 +1,17 @@
+﻿apiVersion: v1
+kind: Service
+metadata:
+  name: {{ .Release.Name }}-django
+  labels:
+    app.kubernetes.io/name: {{ .Chart.Name }}
+    app.kubernetes.io/instance: {{ .Release.Name }}
+spec:
+  type: {{ .Values.django.service.type }}
+  selector:
+    app.kubernetes.io/instance: {{ .Release.Name }}
+    app.kubernetes.io/component: django
+  ports:
+    - name: http
+      port: {{ .Values.django.service.port }}
+      targetPort: {{ .Values.django.service.targetPort }}
+      protocol: TCP
