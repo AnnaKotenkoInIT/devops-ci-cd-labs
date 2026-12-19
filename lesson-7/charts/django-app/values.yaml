@@ -1,9 +1,7 @@
-django:
-  replicaCount: 2
-
+﻿django:
   image:
     repository: 215493805618.dkr.ecr.eu-north-1.amazonaws.com/lesson-7-django
-    tag: latest
+    tag: "v1.0.0"
     pullPolicy: IfNotPresent
 
   service:

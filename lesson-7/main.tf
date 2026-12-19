@@ -61,7 +61,6 @@ module "eks" {
   cluster_name       = local.eks_cluster_name
   cluster_version    = "1.37"
   private_subnet_ids = module.vpc.private_subnet_ids
-  public_subnet_ids  = module.vpc.public_subnet_ids
 
   node_instance_type = "t3.small"
   node_desired_size  = 2
