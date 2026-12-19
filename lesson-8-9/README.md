@@ -2,38 +2,35 @@
 
 ## Overview
 
-This project demonstrates an automated CI/CD and GitOps workflow for a Django application deployed to Amazon EKS.
+This project demonstrates the infrastructure and CI/CD architecture for deploying a Django application to Amazon EKS using Terraform, Jenkins, Kaniko, Amazon ECR, Helm, and Argo CD.
 
-Infrastructure is provisioned using Terraform. Jenkins is installed using Helm and builds Docker images with Kaniko. Images are pushed to Amazon ECR. Jenkins then updates the image tag in a separate GitOps repository. Argo CD monitors that repository and synchronizes the Kubernetes application.
+The infrastructure and application source code are maintained in this repository. The Kubernetes application Helm chart is maintained in a separate GitOps repository.
 
-## Architecture
-
-The workflow consists of:
-
-1. Terraform provisions AWS infrastructure.
-2. Amazon VPC provides public and private subnets.
-3. Amazon EKS provides the Kubernetes cluster and worker nodes.
-4. Amazon ECR stores Docker images.
-5. Jenkins runs in Kubernetes and uses a Kubernetes agent.
-6. Kaniko builds the Django Docker image and pushes it to ECR.
-7. Jenkins updates `charts/django-app/values.yaml` in the GitOps repository.
-8. Argo CD detects the Git change and deploys the updated Helm chart.
-
-### Repositories
+## Repositories
 
 - Infrastructure and application source: https://github.com/AnnaKotenkoInIT/devops-ci-cd-labs
 - GitOps repository: https://github.com/AnnaKotenkoInIT/devops-ci-cd-gitops
 
-## Project structure
+## Architecture
+
+The intended CI/CD workflow:
+
+1. Terraform provisions AWS infrastructure, including VPC, EKS, and ECR.
+2. Jenkins is installed in Kubernetes using Helm.
+3. Jenkins uses Kubernetes agents to run pipeline tasks.
+4. Kaniko builds the Django Docker image.
+5. The image is pushed to Amazon ECR.
+6. Jenkins updates the image tag in the separate GitOps repository.
+7. Argo CD monitors the GitOps repository and synchronizes the Helm chart to Kubernetes.
+
+## Project Structure
 
 ```text
 lesson-8-9/
-├── app/
-│   ├── docker_django/
-│   ├── Dockerfile
-│   ├── manage.py
-│   └── requirements.txt
-├── bootstrap/
+├── app/                  # Django application and Dockerfile
+├── bootstrap/            # Terraform remote backend resources
+├── charts/
+│   └── django-app/       # Django Helm chart
 ├── modules/
 │   ├── s3-backend/
 │   ├── vpc/
@@ -41,8 +38,6 @@ lesson-8-9/
 │   ├── eks/
 │   ├── jenkins/
 │   └── argo_cd/
-├── charts/
-│   └── django-app/
 ├── backend.tf
 ├── main.tf
 ├── outputs.tf
@@ -53,10 +48,7 @@ lesson-8-9/
 ## Technologies
 
 - Terraform
-- AWS VPC
-- Amazon EKS
-- Amazon ECR
-- AWS IAM and EKS Pod Identity
+- AWS VPC, EKS, ECR, IAM
 - Kubernetes
 - Helm
 - Jenkins
@@ -66,221 +58,126 @@ lesson-8-9/
 - PostgreSQL
 - GitHub
 
-## AWS infrastructure
+## AWS Infrastructure
 
-Terraform provisions:
+Terraform configuration includes:
 
 - VPC with public and private subnets.
 - Internet Gateway and NAT Gateway.
 - Amazon EKS cluster and managed node group.
-- Amazon ECR repository with image scanning enabled.
-- IAM roles and policies for EKS, EBS CSI and Jenkins agents.
+- Amazon ECR repository with image scanning.
+- IAM roles and policies for EKS and Jenkins agents.
+- EKS Pod Identity configuration.
 - EBS CSI driver and Kubernetes storage class.
-- Jenkins installed through the Jenkins Helm chart.
-- Argo CD installed through the Argo CD Helm chart.
+- Jenkins installation through Helm.
+- Argo CD installation through Helm.
 - Metrics Server for Kubernetes autoscaling.
 
-### Terraform backend
+**AWS region:** `eu-north-1`
 
-Terraform state is stored remotely in Amazon S3 with state locking.
+The Terraform backend was configured to use an S3 bucket and a DynamoDB lock table.
 
-- AWS region: `eu-north-1`
-- S3 bucket: `annakotenko-devops-lesson-8-9-tfstate-215493805618`
-- DynamoDB lock table: `lesson-8-9-terraform-locks`
+## Django Application and Helm Chart
 
-## Deployment
+The Django application source and Dockerfile are located in `app/`.
 
-Run the following commands from the `lesson-8-9` directory.
-
-### 1. Initialize Terraform
-
-```powershell
-terraform init
-```
-
-### 2. Validate configuration
-
-```powershell
-terraform fmt -recursive
-terraform validate
-```
-
-### 3. Create and review the execution plan
-
-```powershell
-terraform plan -out=tfplan
-```
-
-### 4. Deploy infrastructure
-
-```powershell
-terraform apply "tfplan"
-```
-
-Confirm the operation by entering `yes`.
-
-### 5. Configure kubectl
-
-```powershell
-aws eks update-kubeconfig `
-  --region eu-north-1 `
-  --name lesson-8-9-eks `
-  --profile admin
-```
-
-Verify cluster access:
-
-```powershell
-kubectl get nodes
-kubectl get pods -A
-```
-
-## Django application
-
-The Django application is packaged using the Dockerfile in `app/`.
-
-The Helm chart is located in the GitOps repository:
+The Helm chart is located in the separate GitOps repository under:
 
 ```text
 charts/django-app/
-├── Chart.yaml
-├── values.yaml
-└── templates/
-    ├── configmap.yaml
-    ├── deployment.yaml
-    ├── service.yaml
-    ├── hpa.yaml
-    ├── ingress.yaml
-    ├── migration-job.yaml
-    ├── postgres-deployment.yaml
-    ├── postgres-service.yaml
-    └── pvc.yaml
 ```
 
-The chart configures:
+The chart includes templates for:
 
-- Django Deployment.
-- Kubernetes Service.
+- Django Deployment and Service.
 - ConfigMap for application configuration.
 - PostgreSQL Deployment and Service.
-- PersistentVolumeClaim for PostgreSQL data.
+- PersistentVolumeClaim.
 - Database migration Job.
 - Horizontal Pod Autoscaler.
 - Optional Ingress.
 
-The HPA is configured with a minimum of 2 replicas, a maximum of 6 replicas and a target CPU utilization of 70%.
+The intended HPA configuration uses a minimum of 2 replicas, a maximum of 6 replicas, and a target CPU utilization of 70%.
 
-Application secrets are provided through a Kubernetes Secret and are not stored in Git.
+Application secrets are intended to be supplied through a Kubernetes Secret and are not committed to the repository.
 
-## Jenkins CI/CD pipeline
-
-Jenkins is installed in the Kubernetes cluster using Helm.
-
-The Jenkins controller uses Kubernetes agents to execute pipeline stages.
+## Jenkins CI/CD Pipeline
 
 The pipeline is defined in `Jenkinsfile`.
 
-### Pipeline stages
+Its intended stages are:
 
-1. **Checkout** — retrieves the application source code.
-2. **Build and Push Image** — uses Kaniko to build the Docker image and push it to Amazon ECR.
+1. **Checkout** — retrieves the source code.
+2. **Build and Push Image** — uses Kaniko to build the Django image and push it to Amazon ECR.
 3. **Update GitOps Helm Values** — updates the image tag in the separate GitOps repository and pushes the change to its `main` branch.
 
-### Jenkins configuration
+Jenkins was installed in the EKS cluster. A Pipeline job was configured to load the Jenkinsfile from this repository.
 
-Create a Jenkins credential with the following settings:
+### Execution Limitation
 
-- Kind: Secret text
-- ID: `github-token`
-- Secret: GitHub Personal Access Token with write access to the GitOps repository.
+The Jenkins pipeline did not complete successfully.
 
-Configure a Jenkins Pipeline job:
+The Jenkins Kubernetes agent pod remained in the `Pending` state because the EKS worker nodes did not have sufficient available memory and pod capacity. Kubernetes reported scheduling errors including `Insufficient memory` and `Too many pods`.
 
-- Definition: Pipeline script from SCM
-- SCM: Git
-- Repository URL: `https://github.com/AnnaKotenkoInIT/devops-ci-cd-labs.git`
-- Branch: `*/lesson-8-9`
-- Script Path: `lesson-8-9/Jenkinsfile`
+As a result, a successful image build and push to ECR, an automated GitOps repository update, and a completed Argo CD application synchronization were not verified.
 
-Run the pipeline and verify that the image is available in ECR and the GitOps repository contains the updated image tag.
+## Argo CD
 
-## Argo CD GitOps deployment
+Argo CD was installed in the EKS cluster using Terraform and Helm.
 
-Argo CD is installed through Terraform using the Helm provider.
-
-The Argo CD Application is configured to monitor:
+An Argo CD Application was configured to monitor:
 
 - Repository: `https://github.com/AnnaKotenkoInIT/devops-ci-cd-gitops.git`
 - Branch: `main`
 - Chart path: `charts/django-app`
 - Destination namespace: `default`
 
-Automated synchronization is enabled after the application prerequisites are configured.
+The Argo CD components were observed running. However, successful synchronization and application health (`Synced` / `Healthy`) were not verified because the CI pipeline did not complete.
 
-Argo CD detects changes in the GitOps repository and synchronizes the Kubernetes resources.
+## Deployment and Cleanup Status
 
-## Verification
+The following infrastructure components were successfully provisioned during the exercise:
 
-### Kubernetes
+- AWS VPC and networking resources.
+- Amazon EKS cluster and managed worker nodes.
+- Amazon ECR repository.
+- Jenkins and Argo CD Helm releases.
+- Supporting IAM and Kubernetes resources.
 
-```powershell
-kubectl get nodes
-kubectl get pods -A
-kubectl get deployments -n default
-kubectl get services -n default
-kubectl get hpa -n default
-kubectl get pvc -n default
-```
+The Terraform destroy operation was subsequently run to remove the deployed infrastructure.
 
-### Jenkins
+The EKS cluster, worker nodes, VPC resources, and Helm releases were removed. The Helm uninstall reported that Argo CD CRDs were retained due to their resource policy.
 
-Verify that the Jenkins pipeline completes successfully and that the Docker image is pushed to ECR.
+The versioned S3 backend bucket required manual removal of its object versions and delete markers. The bucket was subsequently confirmed absent. The DynamoDB lock table was already absent during the final Terraform cleanup.
 
-### Amazon ECR
+The remote backend is no longer available, so the existing Terraform configuration cannot be reinitialized against that deleted backend without recreating the backend resources.
 
-Verify that the repository contains the image tag produced by Jenkins.
+## Verification Notes
 
-### Argo CD
+The following were verified during the exercise:
 
-Verify that the Django application reaches:
+- Terraform infrastructure deployment completed.
+- EKS worker nodes reached the `Ready` state.
+- Jenkins controller pod started.
+- Argo CD components started.
+- Jenkins pipeline configuration was retrieved from Git.
+- The Jenkins Kubernetes agent could not be scheduled because of cluster resource constraints.
+- AWS infrastructure cleanup was performed.
 
-- Sync status: `Synced`
-- Health status: `Healthy`
+The following were not verified:
 
-### Application
-
-Retrieve the external address:
-
-```powershell
-kubectl get service -n default
-```
-
-Open the external address of the Django Service in a browser to verify application availability.
+- Successful Jenkins pipeline completion.
+- Successful Docker image push to Amazon ECR.
+- Automated image tag update in the GitOps repository.
+- Argo CD application reaching `Synced` and `Healthy`.
+- Successful access to the deployed Django application.
 
 ## Screenshots
 
-Add deployment screenshots to this section:
+Screenshots of the deployment and verification stages can be added here if available.
 
-1. VPC and subnet configuration.
-2. EKS cluster status.
-3. EKS managed node group.
-4. ECR repository and pushed Docker image.
-5. Jenkins successful pipeline.
-6. Argo CD application showing `Synced` and `Healthy`.
-7. Django application running in Kubernetes.
+## Conclusion
 
-## Cleanup
+This exercise covers the Terraform configuration and deployment architecture for a Kubernetes-based CI/CD and GitOps workflow using Jenkins, Kaniko, Amazon ECR, Helm, and Argo CD.
 
-After completing verification and collecting screenshots, remove the Terraform-managed infrastructure:
-
-```powershell
-terraform destroy
-```
-
-Confirm the operation by entering `yes`.
-
-The remote Terraform backend resources are managed separately and should only be removed after the Terraform state is no longer needed.
-
-## Result
-
-The project implements a CI/CD and GitOps workflow in which Jenkins builds and publishes Docker images to Amazon ECR, updates the image version in a separate Git repository, and Argo CD synchronizes the Kubernetes application from that repository.
+The AWS infrastructure and the Jenkins and Argo CD components were deployed. The end-to-end pipeline could not be completed because the Kubernetes worker nodes lacked sufficient resources to schedule the Jenkins agent. The infrastructure was then removed to avoid ongoing AWS costs.
