@@ -1,0 +1,22 @@
+﻿repository:
+  url: ""
+  name: django-gitops
+  username: ""
+  password: ""
+
+application:
+  name: django-app
+  project: default
+  destinationServer: https://kubernetes.default.svc
+  destinationNamespace: default
+  source:
+    targetRevision: main
+    path: charts/django-app
+
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    syncOptions:
+      - CreateNamespace=true
+

@@ -1,0 +1,58 @@
+﻿controller:
+  numExecutors: 0
+
+  admin:
+    username: admin
+    createSecret: true
+
+  serviceType: ClusterIP
+  servicePort: 8080
+
+  installPlugins:
+    - kubernetes
+    - workflow-aggregator
+    - git
+    - credentials-binding
+    - configuration-as-code
+    - pipeline-stage-view
+    - pipeline-utility-steps
+
+  initializeOnce: true
+
+  resources:
+    requests:
+      cpu: 250m
+      memory: 512Mi
+    limits:
+      cpu: 1000m
+      memory: 2Gi
+
+agent:
+  useDefaultServiceAccount: true
+  enabled: true
+  namespace: jenkins
+  containerCap: 5
+
+  resources:
+    requests:
+      cpu: 100m
+      memory: 256Mi
+    limits:
+      cpu: 500m
+      memory: 1Gi
+
+persistence:
+  enabled: true
+  storageClass: gp3
+  accessMode: ReadWriteOnce
+  size: "${storage_size}"
+
+rbac:
+  create: true
+
+serviceAccountAgent:
+  create: true
+  name: jenkins-agent
+  automountServiceAccountToken: true
+
+

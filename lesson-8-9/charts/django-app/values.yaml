@@ -1,0 +1,67 @@
+﻿
+django:
+  image:
+    repository: 215493805618.dkr.ecr.eu-north-1.amazonaws.com/lesson-8-9-django
+    tag: "v1.0.0"
+    pullPolicy: IfNotPresent
+
+  service:
+    type: LoadBalancer
+    port: 80
+    targetPort: 8000
+
+  config:
+    DJANGO_DEBUG: "False"
+    DJANGO_ALLOWED_HOSTS: "localhost,127.0.0.1,django,nginx"
+    POSTGRES_DB: "django_db"
+    POSTGRES_USER: "django_user"
+    POSTGRES_HOST: "django-app-postgres"
+    POSTGRES_PORT: "5432"
+
+  secretName: django-secrets
+
+  resources:
+    requests:
+      cpu: 100m
+      memory: 128Mi
+    limits:
+      cpu: 500m
+      memory: 512Mi
+
+postgres:
+  image: postgres:16
+
+  service:
+    port: 5432
+
+  secretName: django-secrets
+
+  resources:
+    requests:
+      cpu: 100m
+      memory: 128Mi
+    limits:
+      cpu: 500m
+      memory: 512Mi
+
+  persistence:
+    enabled: true
+    accessModes:
+      - ReadWriteOnce
+    size: 5Gi
+    storageClassName: gp3
+
+autoscaling:
+  enabled: true
+  minReplicas: 2
+  maxReplicas: 6
+  targetCPUUtilizationPercentage: 70
+
+ingress:
+  enabled: false
+  className: nginx
+  host: ""
+  tls: false
+  secretName: django-app-tls
+
+
