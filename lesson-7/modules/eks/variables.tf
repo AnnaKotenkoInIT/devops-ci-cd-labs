@@ -14,11 +14,6 @@ variable "private_subnet_ids" {
   type        = list(string)
 }
 
-variable "public_subnet_ids" {
-  description = "Public subnet IDs for EKS worker nodes"
-  type        = list(string)
-}
-
 variable "node_instance_type" {
   description = "EC2 instance type for EKS worker nodes"
   type        = string
