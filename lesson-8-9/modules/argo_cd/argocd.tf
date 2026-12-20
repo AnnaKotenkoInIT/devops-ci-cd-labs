@@ -1,4 +1,4 @@
-resource "helm_release" "argocd" {
+﻿resource "helm_release" "argocd" {
   name             = var.release_name
   repository       = "https://argoproj.github.io/argo-helm"
   chart            = "argo-cd"
@@ -40,7 +40,7 @@ resource "helm_release" "argocd_apps" {
         }
 
         syncPolicy = {
-          enabled = false
+          enabled = true
           automated = {
             prune    = true
             selfHeal = true
@@ -59,5 +59,6 @@ resource "helm_release" "argocd_apps" {
   timeout = 300
   wait    = false
 }
+
 
 

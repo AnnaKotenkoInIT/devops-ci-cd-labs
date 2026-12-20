@@ -1,4 +1,4 @@
-resource "helm_release" "jenkins" {
+﻿resource "helm_release" "jenkins" {
   name             = var.release_name
   repository       = "https://charts.jenkins.io"
   chart            = "jenkins"
@@ -9,6 +9,7 @@ resource "helm_release" "jenkins" {
   values = [
     templatefile("${path.module}/values.yaml", {
       storage_size = var.storage_size
+      github_token = var.github_token
     })
   ]
 
