@@ -22,3 +22,9 @@ variable "storage_size" {
   default     = "8Gi"
 }
 
+
+variable "github_token" {
+  description = "GitHub token for Jenkins credentials"
+  type        = string
+  sensitive   = true
+}

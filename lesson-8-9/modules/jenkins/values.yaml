@@ -16,6 +16,41 @@
     - configuration-as-code
     - pipeline-stage-view
     - pipeline-utility-steps
+    - job-dsl
+
+  JCasC:
+    defaultConfig: true
+    configScripts:
+      github-credentials: |
+        credentials:
+          system:
+            domainCredentials:
+              - credentials:
+                  - string:
+                      scope: GLOBAL
+                      id: github-token
+                      secret: "${github_token}"
+                      description: "GitHub token for GitOps repository"
+
+      pipeline-job: |
+        jobs:
+          - script: >
+              pipelineJob('django-ci-cd') {
+                definition {
+                  cpsScm {
+                    scm {
+                      git {
+                        remote {
+                          url('https://github.com/AnnaKotenkoInIT/devops-ci-cd-labs.git')
+                        }
+                        branch('*/lesson-8-9')
+                      }
+                    }
+                    scriptPath('lesson-8-9/Jenkinsfile')
+                    lightweight()
+                  }
+                }
+              }
 
   initializeOnce: true
 
@@ -54,5 +89,3 @@ serviceAccountAgent:
   create: true
   name: jenkins-agent
   automountServiceAccountToken: true
-
-

@@ -1,8 +1,8 @@
-# Lesson 8–9: Jenkins CI/CD and Argo CD GitOps
+﻿# Lesson 8–9: Jenkins CI/CD and Argo CD GitOps
 
 ## Overview
 
-This project demonstrates the infrastructure and CI/CD architecture for deploying a Django application to Amazon EKS using Terraform, Jenkins, Kaniko, Amazon ECR, Helm, and Argo CD.
+This project demonstrates an infrastructure and CI/CD architecture for deploying a Django application to Amazon EKS using Terraform, Jenkins, Kaniko, Amazon ECR, Helm, and Argo CD.
 
 The infrastructure and application source code are maintained in this repository. The Kubernetes application Helm chart is maintained in a separate GitOps repository.
 
@@ -23,6 +23,20 @@ The intended CI/CD workflow:
 6. Jenkins updates the image tag in the separate GitOps repository.
 7. Argo CD monitors the GitOps repository and synchronizes the Helm chart to Kubernetes.
 
+### CI/CD Workflow Diagram
+
+```mermaid
+flowchart TD
+    A[Developer pushes code to GitHub] --> B[Jenkins Pipeline]
+    B --> C[Checkout source code]
+    C --> D[Kaniko builds Docker image]
+    D --> E[Push image to Amazon ECR]
+    E --> F[Update image tag in GitOps repository]
+    F --> G[Argo CD detects Git change]
+    G --> H[Helm chart synchronization]
+    H --> I[Application deployed to Amazon EKS]
+```
+
 ## Project Structure
 
 ```text
@@ -42,6 +56,7 @@ lesson-8-9/
 ├── main.tf
 ├── outputs.tf
 ├── storage_class.tf
+├── variables.tf
 └── Jenkinsfile
 ```
 
@@ -75,13 +90,13 @@ Terraform configuration includes:
 
 **AWS region:** `eu-north-1`
 
-The Terraform backend was configured to use an S3 bucket and a DynamoDB lock table.
+The Terraform backend was configured to use an S3 bucket and state locking.
 
 ## Django Application and Helm Chart
 
 The Django application source and Dockerfile are located in `app/`.
 
-The Helm chart is located in the separate GitOps repository under:
+The Helm chart is maintained in the separate GitOps repository under:
 
 ```text
 charts/django-app/
@@ -99,7 +114,80 @@ The chart includes templates for:
 
 The intended HPA configuration uses a minimum of 2 replicas, a maximum of 6 replicas, and a target CPU utilization of 70%.
 
-Application secrets are intended to be supplied through a Kubernetes Secret and are not committed to the repository.
+Application secrets are intended to be supplied through Kubernetes Secrets and are not committed to the repository.
+
+## Terraform Deployment Instructions
+
+The following commands document the intended deployment procedure. They are provided for reference only.
+
+**Important:** The AWS infrastructure and remote backend created during this exercise have already been destroyed. The S3 backend must be recreated before Terraform can initialize using the configured remote backend. Do not run these commands in the current cleaned-up environment.
+
+### 1. Configure AWS CLI
+
+Configure the AWS CLI with an appropriate AWS profile and credentials.
+
+```powershell
+aws configure --profile admin
+```
+
+Check the configured identity:
+
+```powershell
+aws sts get-caller-identity --profile admin
+```
+
+### 2. Bootstrap the Terraform Backend
+
+The bootstrap configuration creates the remote Terraform state storage resources.
+
+```powershell
+cd lesson-8-9/bootstrap
+terraform init
+terraform fmt
+terraform validate
+terraform plan
+terraform apply
+```
+
+The bootstrap resources include an S3 bucket for Terraform state and state locking configuration.
+
+### 3. Initialize the Main Terraform Configuration
+
+After the backend resources have been created, initialize the main Terraform configuration.
+
+```powershell
+cd ..
+terraform init
+terraform fmt -check
+terraform validate
+```
+
+### 4. Configure Sensitive Variables
+
+The GitHub token is passed through a sensitive Terraform variable and should not be committed to source control.
+
+For a PowerShell session, the variable can be provided through an environment variable:
+
+```powershell
+$env:TF_VAR_github_token = "YOUR_GITHUB_TOKEN"
+```
+
+Use a GitHub token with the permissions required to access and update the GitOps repository.
+
+### 5. Review and Apply Infrastructure
+
+Review the proposed infrastructure changes before deployment.
+
+```powershell
+terraform plan
+terraform apply
+```
+
+After deployment, Terraform outputs can be inspected with:
+
+```powershell
+terraform output
+```
 
 ## Jenkins CI/CD Pipeline
 
@@ -111,28 +199,131 @@ Its intended stages are:
 2. **Build and Push Image** — uses Kaniko to build the Django image and push it to Amazon ECR.
 3. **Update GitOps Helm Values** — updates the image tag in the separate GitOps repository and pushes the change to its `main` branch.
 
-Jenkins was installed in the EKS cluster. A Pipeline job was configured to load the Jenkinsfile from this repository.
+The image is tagged using a unique Jenkins build number rather than relying on the `latest` tag.
 
-### Execution Limitation
+### Jenkins Configuration
 
-The Jenkins pipeline did not complete successfully.
+Jenkins is installed in Kubernetes using the Jenkins Helm chart.
 
-The Jenkins Kubernetes agent pod remained in the `Pending` state because the EKS worker nodes did not have sufficient available memory and pod capacity. Kubernetes reported scheduling errors including `Insufficient memory` and `Too many pods`.
+Jenkins Configuration as Code (JCasC) is used to configure:
 
-As a result, a successful image build and push to ECR, an automated GitOps repository update, and a completed Argo CD application synchronization were not verified.
+- GitHub credentials with the ID `github-token`.
+- The `django-ci-cd` Pipeline job.
+- The GitHub repository containing the Jenkinsfile.
+- The pipeline script path: `lesson-8-9/Jenkinsfile`.
+
+The GitHub token is supplied through a sensitive Terraform variable.
+
+### Access Jenkins
+
+When the EKS cluster is running, Jenkins can be accessed through port forwarding:
+
+```powershell
+kubectl -n jenkins port-forward svc/jenkins 8080:8080
+```
+
+Open the following address in a browser:
+
+```text
+http://localhost:8080
+```
+
+### Verify Jenkins Job
+
+1. Open the Jenkins dashboard.
+2. Find the `django-ci-cd` Pipeline job.
+3. Open the job.
+4. Select **Build Now** to start the pipeline.
+5. Open **Console Output** to inspect the execution logs.
+6. Check the pipeline stages and their results.
+
+The expected pipeline stages are:
+
+- Checkout.
+- Build and Push Image.
+- Update GitOps Helm Values.
 
 ## Argo CD
 
-Argo CD was installed in the EKS cluster using Terraform and Helm.
+Argo CD is installed in the EKS cluster using Terraform and Helm.
 
-An Argo CD Application was configured to monitor:
+An Argo CD Application is configured to monitor:
 
 - Repository: `https://github.com/AnnaKotenkoInIT/devops-ci-cd-gitops.git`
 - Branch: `main`
 - Chart path: `charts/django-app`
 - Destination namespace: `default`
 
-The Argo CD components were observed running. However, successful synchronization and application health (`Synced` / `Healthy`) were not verified because the CI pipeline did not complete.
+Automated synchronization is enabled with:
+
+- `prune: true`
+- `selfHeal: true`
+
+### Access Argo CD
+
+When the EKS cluster is running, use port forwarding:
+
+```powershell
+kubectl -n argocd port-forward svc/argocd-server 8081:443
+```
+
+Open:
+
+```text
+https://localhost:8081
+```
+
+The browser may display a certificate warning because the local port-forward connection uses the Argo CD server certificate.
+
+### Retrieve the Initial Admin Password
+
+Run:
+
+```powershell
+kubectl -n argocd get secret argocd-initial-admin-secret -o jsonpath='{.data.password}' | ForEach-Object { [System.Text.Encoding]::UTF8.GetString([System.Convert]::FromBase64String($_)) }
+```
+
+The default username is:
+
+```text
+admin
+```
+
+### Verify Argo CD Application
+
+Check the Application resource:
+
+```powershell
+kubectl get applications -n argocd
+```
+
+Check its detailed status:
+
+```powershell
+kubectl get application django-app -n argocd -o yaml
+```
+
+Expected successful deployment status:
+
+- **Sync Status:** `Synced`
+- **Health Status:** `Healthy`
+
+These statuses indicate that the application configuration in Git matches the resources deployed in Kubernetes and that the application resources are healthy.
+
+## Execution Limitations
+
+The Jenkins pipeline did not complete successfully during the exercise.
+
+The Jenkins Kubernetes agent pod remained in the `Pending` state because the EKS worker nodes did not have sufficient available memory and pod capacity.
+
+Kubernetes reported scheduling errors including:
+
+- `Insufficient memory`
+- `Too many pods`
+
+The resource requests for Jenkins agent containers were subsequently reduced to improve scheduling on smaller worker nodes.
+
+However, a successful image build and push to ECR, an automated GitOps repository update, and a completed Argo CD application synchronization were not verified.
 
 ## Deployment and Cleanup Status
 
