@@ -1,9 +1,8 @@
-﻿
-django:
+﻿django:
   image:
-    repository: 215493805618.dkr.ecr.eu-north-1.amazonaws.com/lesson-8-9-django
-    tag: "v1.0.0"
-    pullPolicy: IfNotPresent
+    repository: 215493805618.dkr.ecr.eu-north-1.amazonaws.com/lesson-db-module-django
+    tag: "latest"
+    pullPolicy: Always
 
   service:
     type: LoadBalancer
@@ -12,10 +11,10 @@ django:
 
   config:
     DJANGO_DEBUG: "False"
-    DJANGO_ALLOWED_HOSTS: "localhost,127.0.0.1,django,nginx"
-    POSTGRES_DB: "django_db"
-    POSTGRES_USER: "django_user"
-    POSTGRES_HOST: "django-app-postgres"
+    DJANGO_ALLOWED_HOSTS: "*"
+    POSTGRES_DB: "appdb"
+    POSTGRES_USER: "dbadmin"
+    POSTGRES_HOST: "REPLACE_WITH_RDS_ENDPOINT"
     POSTGRES_PORT: "5432"
 
   secretName: django-secrets
@@ -29,13 +28,11 @@ django:
       memory: 512Mi
 
 postgres:
+  enabled: false
   image: postgres:16
-
   service:
     port: 5432
-
   secretName: django-secrets
-
   resources:
     requests:
       cpu: 100m
@@ -43,9 +40,8 @@ postgres:
     limits:
       cpu: 500m
       memory: 512Mi
-
   persistence:
-    enabled: true
+    enabled: false
     accessModes:
       - ReadWriteOnce
     size: 5Gi
@@ -63,5 +59,3 @@ ingress:
   host: ""
   tls: false
   secretName: django-app-tls
-
-

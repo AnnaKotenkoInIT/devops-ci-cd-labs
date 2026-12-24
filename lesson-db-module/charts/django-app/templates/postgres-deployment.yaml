@@ -1,4 +1,4 @@
-﻿
+﻿{{- if .Values.postgres.enabled }}
 apiVersion: apps/v1
 kind: Deployment
 metadata:
@@ -71,5 +71,4 @@ spec:
         - name: postgres-data
           persistentVolumeClaim:
             claimName: {{ .Release.Name }}-postgres-data
-
-
+{{- end }}

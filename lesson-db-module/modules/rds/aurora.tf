@@ -2,11 +2,11 @@ resource "aws_rds_cluster_parameter_group" "this" {
   count = var.use_aurora ? 1 : 0
 
   name        = "${var.name}-cluster-parameter-group"
-  family      = var.aurora_cluster_parameter_group_family
+  family      = local.aurora_cluster_family
   description = "Aurora cluster parameter group for ${var.name}"
 
   dynamic "parameter" {
-    for_each = var.parameter_overrides
+    for_each = local.effective_aurora_cluster_parameters
 
     content {
       name         = parameter.key
@@ -22,8 +22,18 @@ resource "aws_db_parameter_group" "aurora_instance" {
   count = var.use_aurora ? 1 : 0
 
   name        = "${var.name}-instance-parameter-group"
-  family      = var.aurora_instance_parameter_group_family
+  family      = local.aurora_instance_family
   description = "Aurora instance parameter group for ${var.name}"
+
+  dynamic "parameter" {
+    for_each = local.effective_aurora_instance_parameters
+
+    content {
+      name         = parameter.key
+      value        = parameter.value
+      apply_method = "pending-reboot"
+    }
+  }
 
   tags = local.common_tags
 }

@@ -12,7 +12,7 @@ resource "aws_ecr_repository" "main" {
 
   tags = {
     Name        = var.ecr_name
-    Environment = "lesson-8-9"
+    Environment = "lesson-db-module"
     ManagedBy   = "Terraform"
   }
 }
@@ -39,5 +39,3 @@ resource "aws_ecr_lifecycle_policy" "main" {
     ]
   })
 }
-
-

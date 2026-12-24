@@ -1,3 +1,35 @@
+# ECR outputs
+
+output "ecr_repository_url" {
+  description = "URL of the Django ECR repository."
+  value       = module.ecr.repository_url
+}
+
+output "ecr_repository_name" {
+  description = "Name of the Django ECR repository."
+  value       = module.ecr.repository_name
+}
+
+# EKS outputs
+
+output "eks_cluster_name" {
+  description = "Name of the EKS cluster."
+  value       = module.eks.cluster_name
+}
+
+output "eks_cluster_endpoint" {
+  description = "Kubernetes API endpoint."
+  value       = module.eks.cluster_endpoint
+}
+
+output "eks_cluster_certificate_authority_data" {
+  description = "Base64 encoded EKS certificate authority data."
+  value       = module.eks.cluster_certificate_authority_data
+  sensitive   = true
+}
+
+# RDS outputs
+
 output "database_type" {
   description = "Selected database type."
   value       = module.rds.database_type
