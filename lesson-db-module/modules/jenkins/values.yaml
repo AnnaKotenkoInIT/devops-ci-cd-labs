@@ -43,10 +43,10 @@
                         remote {
                           url('https://github.com/AnnaKotenkoInIT/devops-ci-cd-labs.git')
                         }
-                        branch('*/lesson-8-9')
+                        branch('*/lesson-db-module')
                       }
                     }
-                    scriptPath('lesson-8-9/Jenkinsfile')
+                    scriptPath('Jenkinsfile')
                     lightweight()
                   }
                 }

@@ -107,19 +107,19 @@ variable "storage_type" {
 variable "parameter_group_family" {
   description = "Parameter group family for standard RDS, e.g. postgres16 or mysql8.0."
   type        = string
-  default     = "postgres16"
+  default     = ""
 }
 
 variable "aurora_cluster_parameter_group_family" {
   description = "Aurora cluster parameter group family, e.g. aurora-postgresql16 or aurora-mysql8.0."
   type        = string
-  default     = "aurora-postgresql16"
+  default     = ""
 }
 
 variable "aurora_instance_parameter_group_family" {
   description = "Aurora instance parameter group family."
   type        = string
-  default     = "aurora-postgresql16"
+  default     = ""
 }
 
 variable "parameter_overrides" {
@@ -158,4 +158,17 @@ variable "tags" {
   default     = {}
 }
 
+
+
+variable "aurora_cluster_parameter_overrides" {
+  description = "Custom Aurora cluster-level parameter overrides."
+  type        = map(string)
+  default     = {}
+}
+
+variable "aurora_instance_parameter_overrides" {
+  description = "Custom Aurora instance-level parameter overrides."
+  type        = map(string)
+  default     = {}
+}
 

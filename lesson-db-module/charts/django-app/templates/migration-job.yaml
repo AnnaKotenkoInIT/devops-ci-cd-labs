@@ -27,10 +27,19 @@ spec:
             - /bin/sh
             - -c
             - |
-              until pg_isready -h {{ .Release.Name }}-postgres -p 5432 -U {{ .Values.django.config.POSTGRES_USER | quote }}; do
-                echo "Waiting for PostgreSQL..."
+              until pg_isready \
+                -h "$POSTGRES_HOST" \
+                -p "$POSTGRES_PORT" \
+                -U "$POSTGRES_USER" \
+                -d "$POSTGRES_DB"; do
+                echo "Waiting for external PostgreSQL..."
                 sleep 5
               done
+          envFrom:
+            - configMapRef:
+                name: {{ .Release.Name }}-config
+            - secretRef:
+                name: {{ .Values.django.secretName }}
       containers:
         - name: migrate
           image: "{{ .Values.django.image.repository }}:{{ .Values.django.image.tag }}"

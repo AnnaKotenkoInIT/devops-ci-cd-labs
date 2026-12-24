@@ -2,11 +2,11 @@ resource "aws_db_parameter_group" "this" {
   count = var.use_aurora ? 0 : 1
 
   name        = "${var.name}-parameter-group"
-  family      = var.parameter_group_family
+  family      = local.standard_parameter_group_family
   description = "Parameter group for ${var.name}"
 
   dynamic "parameter" {
-    for_each = var.parameter_overrides
+    for_each = local.effective_standard_parameters
 
     content {
       name         = parameter.key
@@ -49,4 +49,3 @@ resource "aws_db_instance" "this" {
 
   tags = local.common_tags
 }
-

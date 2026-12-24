@@ -1,0 +1,180 @@
+﻿pipeline {
+    agent {
+        kubernetes {
+            defaultContainer 'jnlp'
+            yaml """
+apiVersion: v1
+kind: Pod
+spec:
+  serviceAccountName: jenkins-agent
+  containers:
+    - name: kaniko
+      image: gcr.io/kaniko-project/executor:v1.23.2-debug
+      command:
+        - /busybox/cat
+      tty: true
+      resources:
+        requests:
+          cpu: 500m
+          memory: 768Mi
+        limits:
+          cpu: 1000m
+          memory: 1536Mi
+      volumeMounts:
+        - name: docker-config
+          mountPath: /kaniko/.docker
+
+    - name: aws
+      image: public.ecr.aws/aws-cli/aws-cli:2.27.41
+      command:
+        - sh
+        - -c
+        - cat
+      tty: true
+      resources:
+        requests:
+          cpu: 100m
+          memory: 128Mi
+        limits:
+          cpu: 300m
+          memory: 256Mi
+      volumeMounts:
+        - name: docker-config
+          mountPath: /kaniko/.docker
+
+    - name: git
+      image: alpine/git:2.47.2
+      command:
+        - cat
+      tty: true
+      resources:
+        requests:
+          cpu: 100m
+          memory: 128Mi
+        limits:
+          cpu: 300m
+          memory: 256Mi
+
+  volumes:
+    - name: docker-config
+      emptyDir: {}
+"""
+        }
+    }
+
+    environment {
+        AWS_REGION = 'eu-north-1'
+        ECR_REGISTRY = '215493805618.dkr.ecr.eu-north-1.amazonaws.com'
+        ECR_REPOSITORY = 'lesson-db-module-django'
+        GITOPS_REPOSITORY = 'https://github.com/AnnaKotenkoInIT/devops-ci-cd-labs.git'
+        GITOPS_BRANCH = 'lesson-db-module'
+        GITOPS_CHART_VALUES = 'charts/django-app/values.yaml'
+    }
+
+    stages {
+        stage('Checkout') {
+            steps {
+                container('git') {
+                    checkout scm
+                    script {
+                        env.SKIP_CI = sh(
+                            script: 'git log -1 --pretty=%B',
+                            returnStdout: true
+                        ).contains('[skip ci]') ? 'true' : 'false'
+                    }
+                    sh 'git status --short'
+                }
+            }
+        }
+
+        stage('Build and Push Image') {
+            when {
+                expression { env.SKIP_CI != 'true' }
+            }
+            steps {
+                container('aws') {
+                    sh '''
+                        set -eu
+                        mkdir -p /kaniko/.docker
+
+                        ECR_PASSWORD="$(aws ecr get-login-password --region "$AWS_REGION")"
+                        ECR_AUTH="$(printf 'AWS:%s' "$ECR_PASSWORD" | base64 | tr -d '\\n')"
+
+                        printf '{"auths":{"%s":{"auth":"%s"}}}\\n' \
+                          "$ECR_REGISTRY" "$ECR_AUTH" \
+                          > /kaniko/.docker/config.json
+
+                        unset ECR_PASSWORD ECR_AUTH
+                        echo "ECR authentication configuration created."
+                    '''
+                }
+
+                container('kaniko') {
+                    sh '''
+                        set -eu
+
+                        /kaniko/executor \
+                          --context "${WORKSPACE}/app" \
+                          --dockerfile "${WORKSPACE}/app/Dockerfile" \
+                          --destination "${ECR_REGISTRY}/${ECR_REPOSITORY}:${BUILD_NUMBER}" \
+                          --destination "${ECR_REGISTRY}/${ECR_REPOSITORY}:latest" \
+                          --push-retry=3
+                    '''
+                }
+            }
+        }
+
+        stage('Update GitOps Helm Values') {
+            when {
+                expression { env.SKIP_CI != 'true' }
+            }
+            steps {
+                container('git') {
+                    withCredentials([
+                        string(credentialsId: 'github-token', variable: 'GITHUB_TOKEN')
+                    ]) {
+                        sh '''
+                            set -eu
+
+                            git config user.name "Jenkins CI"
+                            git config user.email "jenkins@users.noreply.github.com"
+
+                            git remote set-url origin "$GITOPS_REPOSITORY"
+
+                            sed -i -E \
+                              "s/^    tag: .*/    tag: \\"${BUILD_NUMBER}\\"/" \
+                              "$GITOPS_CHART_VALUES"
+
+                            git add "$GITOPS_CHART_VALUES"
+
+                            if ! git diff --cached --quiet; then
+                                git commit \
+                                  -m "Update Django image to ${BUILD_NUMBER} [skip ci]"
+
+                                ASKPASS="$(mktemp)"
+                                trap 'rm -f "$ASKPASS"' EXIT
+
+                                cat > "$ASKPASS" <<'ASKPASS_SCRIPT'
+#!/bin/sh
+case "$1" in
+    *Username*) echo "x-access-token" ;;
+    *) echo "$GITHUB_TOKEN" ;;
+esac
+ASKPASS_SCRIPT
+
+                                chmod 700 "$ASKPASS"
+
+                                GIT_ASKPASS="$ASKPASS" \
+                                GIT_TERMINAL_PROMPT=0 \
+                                  git push origin \
+                                    "HEAD:refs/heads/${GITOPS_BRANCH}"
+                            else
+                                echo "Helm image tag has not changed."
+                            fi
+                        '''
+                    }
+                }
+            }
+        }
+    }
+}

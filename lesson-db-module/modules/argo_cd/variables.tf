@@ -19,13 +19,13 @@ variable "chart_version" {
 variable "git_repo_url" {
   description = "Git repository containing the Django Helm chart"
   type        = string
-  default     = "https://github.com/AnnaKotenkoInIT/devops-ci-cd-gitops.git"
+  default     = "https://github.com/AnnaKotenkoInIT/devops-ci-cd-labs.git"
 }
 
 variable "target_revision" {
   description = "Git branch tracked by Argo CD"
   type        = string
-  default     = "main"
+  default     = "lesson-db-module"
 }
 
 variable "chart_path" {
@@ -39,4 +39,3 @@ variable "destination_namespace" {
   type        = string
   default     = "default"
 }
-
