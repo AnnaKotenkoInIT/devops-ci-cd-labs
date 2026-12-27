@@ -106,6 +106,7 @@ spec:
             steps {
                 container('aws') {
                     sh '''
+                        set +x
                         set -eu
                         mkdir -p /kaniko/.docker
 
@@ -146,6 +147,7 @@ spec:
                         string(credentialsId: 'github-token', variable: 'GITHUB_TOKEN')
                     ]) {
                         sh '''
+                            set +x
                             set -eu
 
                             git config user.name "Jenkins CI"
