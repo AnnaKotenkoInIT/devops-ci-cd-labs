@@ -1,343 +1,439 @@
-﻿# Flexible Terraform Database Module and DevOps Platform
+﻿# DevOps Final Project — AWS, Terraform, Kubernetes and CI/CD
 
-## Overview
+## 1. Project Overview
 
-This project demonstrates a reusable Terraform module for provisioning AWS relational databases and integrating database infrastructure into a DevOps platform.
+This project demonstrates an end-to-end DevOps workflow using AWS, Terraform, Amazon EKS, Docker, Jenkins, Argo CD, Prometheus, and Grafana.
 
-The reusable RDS module supports two deployment modes:
+The infrastructure is provisioned using Terraform. A Django application is containerized with Docker, built and pushed to Amazon ECR by Jenkins, and deployed to Amazon EKS using Argo CD and Helm.
 
-| Configuration | Resources |
-|---|---|
-| `use_aurora = false` | Standard Amazon RDS DB instance |
-| `use_aurora = true` | Amazon Aurora cluster and writer instance |
+Prometheus collects Kubernetes metrics, while Grafana provides dashboards for monitoring application and cluster health.
 
-Supported database engines:
+## 2. Architecture
 
-- PostgreSQL
-- MySQL
-- Aurora PostgreSQL
-- Aurora MySQL
+The project includes the following components:
 
-The repository also contains infrastructure modules and application deployment configuration for AWS, Kubernetes, Jenkins, and Argo CD.
+- **Amazon VPC** — isolated network with public and private subnets.
+- **Amazon EKS** — managed Kubernetes cluster.
+- **Amazon RDS** — managed PostgreSQL database.
+- **Amazon ECR** — private Docker image repository.
+- **Jenkins** — CI pipeline for building and publishing Docker images.
+- **Argo CD** — GitOps continuous delivery.
+- **Helm** — Kubernetes application packaging and deployment.
+- **Prometheus** — metrics collection.
+- **Grafana** — monitoring dashboards.
+- **Metrics Server and HPA** — resource metrics and application autoscaling.
+- **Terraform** — infrastructure as code.
 
-## Architecture
+### Application deployment flow
 
-The project is organized into two Terraform roots.
+1. Jenkins retrieves the application source code from GitHub.
+2. Jenkins builds the Django Docker image.
+3. Jenkins authenticates to Amazon ECR and pushes the image.
+4. Jenkins updates the application image tag in the GitOps repository.
+5. Argo CD detects the Git change and synchronizes the application.
+6. Kubernetes runs the Django application using the configured Helm chart.
+7. Prometheus collects monitoring metrics.
+8. Grafana visualizes the collected metrics.
 
-### Infrastructure root
-
-The repository root provisions:
-
-- VPC with public and private subnets.
-- Amazon ECR repository.
-- Amazon EKS cluster and managed node group.
-- EBS CSI driver and Pod Identity configuration.
-- Standard RDS or Aurora database.
-
-### Platform root
-
-The `platform/` directory configures services on an existing EKS cluster:
-
-- Kubernetes StorageClass for gp3 volumes.
-- Jenkins.
-- Argo CD.
-- Kubernetes Secret containing Django and database credentials.
-
-The platform configuration is separated from the infrastructure root because the EKS cluster must exist before Kubernetes and Helm providers can connect to it.
-
-### Application delivery
-
-Jenkins builds the Django application into a container image and pushes it to Amazon ECR.
-
-Jenkins updates the image tag in the Helm chart values file and commits the change to the GitOps branch.
-
-Argo CD monitors the repository and synchronizes the Django application to Kubernetes.
-
-## Project Structure
+## 3. Repository Structure
 
 ```text
-lesson-db-module/
-├── app/
-│   ├── Dockerfile
-│   ├── manage.py
-│   ├── requirements.txt
-│   └── docker_django/
+final-project/
+├── main.tf
+├── variables.tf
+├── outputs.tf
+├── versions.tf
+├── backend.tf
 ├── bootstrap/
-│   └── Optional remote-state bootstrap configuration
+├── platform/
+│   ├── main.tf
+│   ├── providers.tf
+│   ├── variables.tf
+│   └── monitoring.tf
+├── modules/
+│   ├── s3-backend/
+│   ├── vpc/
+│   ├── ecr/
+│   ├── eks/
+│   ├── rds/
+│   ├── jenkins/
+│   └── argo_cd/
 ├── charts/
 │   └── django-app/
 │       ├── Chart.yaml
 │       ├── values.yaml
 │       └── templates/
-├── modules/
-│   ├── argo_cd/
-│   ├── ecr/
-│   ├── eks/
-│   ├── jenkins/
-│   ├── rds/
-│   ├── s3-backend/
-│   └── vpc/
-├── platform/
-│   ├── main.tf
-│   ├── providers.tf
-│   ├── storage_class.tf
-│   ├── variables.tf
-│   └── versions.tf
+├── app/
+│   ├── Dockerfile
+│   ├── manage.py
+│   ├── requirements.txt
+│   └── docker_django/
 ├── Jenkinsfile
-├── backend.tf
-├── main.tf
-├── outputs.tf
-├── variables.tf
-├── versions.tf
-├── README.md
-└── .gitignore
+└── README.md
 ```
 
-## Requirements
+## 4. Prerequisites
 
-- Terraform >= 1.9.0
-- AWS provider ~> 5.0
-- Kubernetes provider ~> 3.0 for the platform root
-- Helm provider ~> 3.0 for the platform root
-- AWS CLI configured with the `admin` profile
-- Docker-compatible container build environment
-- kubectl and Helm for Kubernetes inspection and chart validation
+Install and configure:
 
-AWS credentials and permissions are required to deploy the infrastructure.
+- AWS CLI
+- Terraform
+- kubectl
+- Helm
+- Docker Desktop
+- Git
 
-## Reusable RDS Module
+Configure AWS CLI credentials and select the required AWS profile.
 
-The reusable database module is located in `modules/rds/`.
+The project uses the following AWS configuration:
 
-| File | Responsibility |
-|---|---|
-| `variables.tf` | Module inputs and validation |
-| `shared.tf` | DB Subnet Group, Security Group, shared locals and parameter defaults |
-| `rds.tf` | Standard RDS instance and parameter group |
-| `aurora.tf` | Aurora cluster, writer instance and parameter groups |
-| `outputs.tf` | Database outputs |
+- AWS Region: `eu-north-1`
+- AWS CLI Profile: `admin`
+- EKS Cluster: `final-project-eks`
+- ECR Repository: `final-project-django`
 
-Conditional resource creation uses Terraform's `count` argument.
+Do not commit credentials, passwords, access tokens, private keys, or `.tfvars` files containing secrets.
 
-- `use_aurora = false` creates standard RDS resources.
-- `use_aurora = true` creates Aurora resources.
-- Shared networking resources are created in both modes.
+## 5. Terraform Infrastructure Deployment
 
-The module accepts an existing VPC ID and private subnet IDs. In this repository, the root configuration creates the VPC and passes its outputs to the RDS module.
+### Step 1. Initialize the Terraform backend
 
-### Standard RDS PostgreSQL
+The project uses an S3 bucket for Terraform state storage and a DynamoDB table for state locking.
 
-```hcl
-use_aurora     = false
-engine         = "postgres"
-engine_version = "16.4"
-instance_class = "db.t3.micro"
-multi_az       = false
+The backend resources are managed through the `bootstrap` directory.
+
+For a new environment, create the backend resources first:
+
+```powershell
+cd bootstrap
+terraform init
+terraform validate
+terraform plan
+terraform apply
 ```
 
-### Aurora PostgreSQL
+The existing project backend uses:
 
-```hcl
-use_aurora     = true
-engine         = "aurora-postgresql"
-engine_version = "16.4"
-instance_class = "db.t3.medium"
+- S3 bucket: `final-project-terraform-state-215493805618`
+- DynamoDB table: `final-project-terraform-locks`
+
+If the backend already exists, do not recreate or delete it unnecessarily.
+
+### Step 2. Deploy AWS infrastructure
+
+Return to the project root:
+
+```powershell
+cd ..
+terraform init
+terraform validate
+terraform plan
+terraform apply
 ```
 
-### Standard RDS MySQL
+Terraform provisions the AWS infrastructure, including:
 
-```hcl
-use_aurora     = false
-engine         = "mysql"
-engine_version = "8.0.39"
-instance_class = "db.t3.micro"
+- VPC and networking resources
+- EKS cluster and worker nodes
+- ECR repository
+- RDS PostgreSQL database
+- IAM permissions and security resources
+
+### Step 3. Configure the Kubernetes platform
+
+Initialize and deploy the platform components:
+
+```powershell
+cd platform
+terraform init
+terraform validate
+terraform plan
+terraform apply
 ```
 
-### Aurora MySQL
+The platform configuration installs Jenkins, Argo CD, monitoring components, Kubernetes secrets, and the required storage configuration.
 
-```hcl
-use_aurora     = true
-engine         = "aurora-mysql"
-engine_version = "8.0.mysql_aurora.3.x"
-instance_class = "db.t3.medium"
+Sensitive values must be supplied through the configured Terraform variables and must not be committed to Git.
+
+## 6. Connect kubectl to Amazon EKS
+
+Configure the Kubernetes context:
+
+```powershell
+aws eks update-kubeconfig --region eu-north-1 --name final-project-eks --profile admin
 ```
 
-The engine version, instance class, and parameter group family must be compatible and supported in the selected AWS region.
+Verify the cluster:
 
-For Aurora, the `engine` variable must be set to `aurora-postgresql` or `aurora-mysql`. Changing only `use_aurora` is not sufficient.
+```powershell
+kubectl get nodes
+kubectl cluster-info
+```
 
-## Database Networking
+## 7. Jenkins CI Pipeline
 
-The RDS module creates:
+Jenkins is deployed in the `jenkins` namespace.
 
-- DB Subnet Group using the supplied private subnet IDs.
-- Security Group for database access.
+The Jenkins pipeline automates the application build and image publishing process.
 
-At least two subnet IDs must be provided.
+The pipeline performs the following tasks:
 
-The root configuration allows connections from the private VPC subnet CIDR blocks. Additional CIDR blocks can be configured through `allowed_cidr_blocks`.
+1. Checks out the source code.
+2. Builds the Django Docker image.
+3. Authenticates to Amazon ECR.
+4. Pushes the image to the ECR repository.
+5. Updates the GitOps application image tag.
 
-The database is not exposed publicly by this configuration.
-
-## Database Parameters
-
-The module supports separate parameter configuration for:
-
-- Standard RDS parameter groups.
-- Aurora cluster parameter groups.
-- Aurora instance parameter groups.
-
-Default parameter families are derived from the selected engine and engine version when explicit family variables are not provided.
-
-Custom parameter values can be supplied through:
-
-- `parameter_overrides`
-- `aurora_cluster_parameter_overrides`
-- `aurora_instance_parameter_overrides`
-
-Parameter names and values must be supported by the selected engine and parameter group family.
-
-## Root Infrastructure Configuration
-
-The root `main.tf` creates and connects the infrastructure modules:
-
-1. VPC.
-2. ECR.
-3. EKS.
-4. RDS or Aurora.
-
-The RDS module receives the VPC ID and private subnet IDs from the VPC module.
-
-The EKS module receives the private subnet IDs and ECR repository ARN.
-
-The root outputs include ECR repository information, EKS cluster information, and database connection information.
-
-## Kubernetes Platform Configuration
-
-The `platform/` directory is a separate Terraform root.
-
-It connects to an existing EKS cluster using AWS credentials and configures Kubernetes and Helm providers.
-
-It deploys:
-
-- gp3 StorageClass.
-- Jenkins.
-- Argo CD.
-- Django Kubernetes Secret.
-
-The platform root expects the EKS cluster to have already been provisioned.
-
-The database password and Django secret key are supplied as sensitive Terraform variables. Do not store their real values in Git.
-
-## CI/CD Pipeline
-
-The root `Jenkinsfile` defines the application delivery pipeline.
-
-The pipeline:
-
-1. Checks out the Git repository.
-2. Builds the Django container image using Kaniko.
-3. Authenticates to Amazon ECR using the Jenkins agent's AWS permissions.
-4. Pushes the image to ECR.
-5. Updates the image tag in `charts/django-app/values.yaml`.
-6. Commits and pushes the GitOps change.
-
-The commit message contains `[skip ci]` to prevent the image update from triggering another build.
-
-The Jenkins agent uses the `jenkins-agent` Kubernetes ServiceAccount configured with EKS Pod Identity.
-
-## GitOps Deployment
-
-Argo CD monitors the Git repository and the `lesson-db-module` branch.
-
-The application chart is located at:
+The application image is stored in:
 
 ```text
-charts/django-app
+215493805618.dkr.ecr.eu-north-1.amazonaws.com/final-project-django
 ```
 
-Argo CD automatically synchronizes changes and enables pruning and self-healing.
+### Access Jenkins
 
-The Django Helm chart uses the external RDS database. The in-cluster PostgreSQL deployment is disabled by default.
+Run:
 
-Before deploying the application, configure the actual RDS endpoint in:
+```powershell
+kubectl port-forward svc/jenkins 8080:8080 -n jenkins
+```
+
+Open:
 
 ```text
-charts/django-app/values.yaml
+http://localhost:8080
 ```
 
-Replace the placeholder `POSTGRES_HOST` value with the database endpoint produced by Terraform.
-
-The database name and username must match the values supplied to the RDS module.
-
-## Sensitive Variables
-
-The database password, GitHub token, and Django secret key must not be committed to Git.
-
-Example PowerShell environment variable:
+Check Jenkins workloads:
 
 ```powershell
-$env:TF_VAR_db_password = "YOUR_DATABASE_PASSWORD"
+kubectl get all -n jenkins
 ```
 
-The root `.gitignore` excludes `.tfvars` files, Terraform state files, and local Terraform working directories.
+## 8. Argo CD GitOps Deployment
 
-Terraform state may contain sensitive values and must be protected.
+Argo CD monitors the GitHub repository and automatically synchronizes the Kubernetes application configuration.
 
-## Validation
+Application configuration:
 
-The following commands validate the infrastructure root without creating AWS resources:
+- Repository: `https://github.com/AnnaKotenkoInIT/devops-ci-cd-labs.git`
+- Branch: `final-project`
+- Helm chart path: `final-project/charts/django-app`
+- Destination namespace: `default`
+
+Automated synchronization is configured with pruning and self-healing.
+
+### Access Argo CD
+
+Run:
 
 ```powershell
-terraform fmt -recursive
-terraform init -backend=false
-terraform validate
+kubectl port-forward svc/argocd-server 8081:443 -n argocd
 ```
 
-Validate the platform root separately:
+Open:
+
+```text
+https://localhost:8081
+```
+
+Check Argo CD resources:
 
 ```powershell
-Set-Location .\platform
-terraform init -backend=false
-terraform validate
-Set-Location ..
+kubectl get all -n argocd
 ```
 
-Validate the Django Helm chart:
+The application should report:
+
+- Sync Status: `Synced`
+- Health Status: `Healthy`
+
+## 9. Django Application
+
+The Django application is packaged into a Docker image and deployed to Amazon EKS using the `django-app` Helm chart.
+
+The application uses Amazon RDS PostgreSQL as its database.
+
+Kubernetes resources include:
+
+- Deployment
+- Service of type LoadBalancer
+- ConfigMap
+- Kubernetes Secret
+- Horizontal Pod Autoscaler
+
+Check the application:
 
 ```powershell
-helm lint .\charts\django-app
-helm template django-app .\charts\django-app
+kubectl get all -n default
+kubectl get pods -n default -o wide
+kubectl get hpa -n default
 ```
 
-These commands check formatting, Terraform configuration, and Helm chart rendering. They do not deploy infrastructure or applications.
+The Django administration interface is available at:
 
-## Outputs
+```text
+http://<LOAD_BALANCER_DNS>/admin/
+```
 
-The RDS module exposes:
+## 10. Monitoring with Prometheus and Grafana
 
-| Output | Description |
-|---|---|
-| `database_type` | Selected database type: `rds` or `aurora` |
-| `endpoint` | Database endpoint |
-| `port` | Database connection port |
-| `database_name` | Initial database name |
-| `security_group_id` | Database Security Group ID |
-| `subnet_group_name` | DB Subnet Group name |
-| `rds_instance_id` | Standard RDS instance ID, or null for Aurora |
-| `aurora_cluster_id` | Aurora cluster ID, or null for standard RDS |
-| `aurora_writer_id` | Aurora writer instance ID, or null for standard RDS |
+Prometheus collects Kubernetes metrics and Grafana provides a visual monitoring dashboard.
 
-The root configuration exposes the database outputs together with ECR and EKS information.
+Monitoring components are deployed in the `monitoring` namespace.
 
-## Important Notes
+The Grafana Prometheus data source uses:
 
-- The reusable RDS module supports both standard RDS and Aurora.
-- The root configuration creates the VPC required by the RDS module.
-- The platform root requires an existing EKS cluster.
-- The database uses private subnets and is not publicly accessible.
-- The Django application connects to the external RDS database.
-- The in-cluster PostgreSQL deployment is disabled by default.
-- Actual engine versions and instance classes must be supported by AWS in the selected region.
-- Terraform state and secret variable files must not be committed to Git.
-- Static validation does not create AWS resources.
+```text
+http://prometheus-server.monitoring.svc.cluster.local
+```
+
+### Access Grafana
+
+Run:
+
+```powershell
+kubectl port-forward svc/grafana 3000:80 -n monitoring
+```
+
+Open:
+
+```text
+http://localhost:3000
+```
+
+The Grafana dashboard includes panels for:
+
+- Ready application Pods
+- Container restarts
+- CPU usage
+- Application Pod memory usage
+
+The Prometheus query below can be used to verify monitoring targets:
+
+```promql
+up
+```
+
+A value of `1` indicates that the corresponding target is being scraped successfully.
+
+Another useful query checks ready Pods:
+
+```promql
+sum(kube_pod_status_ready{namespace="default", condition="true"})
+```
+
+### Check monitoring resources
+
+```powershell
+kubectl get all -n monitoring
+kubectl top nodes
+kubectl top pods -A
+```
+
+## 11. Autoscaling
+
+The project uses Kubernetes Horizontal Pod Autoscaler (HPA) to scale the Django application based on CPU utilization.
+
+The configured HPA parameters are:
+
+- Minimum replicas: 2
+- Maximum replicas: 6
+- Target CPU utilization: 70%
+
+Check autoscaling:
+
+```powershell
+kubectl get hpa -n default
+```
+
+Check node and Pod metrics:
+
+```powershell
+kubectl top nodes
+kubectl top pods -A
+```
+
+## 12. Validation
+
+The following commands can be used to verify the deployed environment:
+
+```powershell
+kubectl get nodes
+
+kubectl get all -n jenkins
+kubectl get all -n argocd
+kubectl get all -n monitoring
+kubectl get all -n default
+
+kubectl get hpa -n default
+kubectl get pvc -A
+
+kubectl top nodes
+kubectl top pods -A
+```
+
+Expected results:
+
+- EKS worker nodes are `Ready`.
+- Jenkins workloads are running.
+- Argo CD is running and the application is `Synced` and `Healthy`.
+- Django application Pods are running.
+- Prometheus and Grafana are running.
+- Monitoring metrics are available.
+- HPA is configured for the Django application.
+
+## 13. AWS Cost Management and Cleanup
+
+AWS resources may incur charges while running.
+
+After completing validation and collecting the required screenshots, destroy the infrastructure using Terraform.
+
+Destroy the platform resources first:
+
+```powershell
+cd platform
+terraform destroy
+```
+
+Then destroy the root infrastructure:
+
+```powershell
+cd ..
+terraform destroy
+```
+
+The backend resources must be handled separately and only after the Terraform states are no longer needed.
+
+**Important:** Destroying the S3 backend bucket and DynamoDB lock table removes the remote Terraform state infrastructure. Do not delete the backend before completing all Terraform cleanup operations.
+
+For a future deployment, recreate the backend first, then initialize and deploy the root infrastructure, followed by the platform components.
+
+## 14. Project Delivery
+
+GitHub repository:
+
+https://github.com/AnnaKotenkoInIT/devops-ci-cd-labs
+
+Deployment branch:
+
+`final-project`
+
+The final submission includes:
+
+- GitHub repository link
+- Project source code
+- Terraform infrastructure modules
+- Django application and Dockerfile
+- Jenkins pipeline
+- Argo CD and Helm configuration
+- Prometheus and Grafana configuration
+- Screenshots demonstrating successful deployment and monitoring
+
+ZIP archive naming format:
+
+`final_DevOps_Anna_Kotenko.zip`
+
+---
+
+**Project result:** An AWS-based DevOps environment provisioned with Terraform, with a Django application deployed to Amazon EKS through a Jenkins CI and Argo CD GitOps workflow, and monitored using Prometheus and Grafana.
