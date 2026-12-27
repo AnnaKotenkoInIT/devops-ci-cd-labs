@@ -1,0 +1,61 @@
+django:
+  image:
+    repository: 215493805618.dkr.ecr.eu-north-1.amazonaws.com/final-project-django
+    tag: "latest"
+    pullPolicy: Always
+
+  service:
+    type: LoadBalancer
+    port: 80
+    targetPort: 8000
+
+  config:
+    DJANGO_DEBUG: "False"
+    DJANGO_ALLOWED_HOSTS: "*"
+    POSTGRES_DB: "appdb"
+    POSTGRES_USER: "dbadmin"
+    POSTGRES_HOST: "REPLACE_WITH_RDS_ENDPOINT"
+    POSTGRES_PORT: "5432"
+
+  secretName: django-secrets
+
+  resources:
+    requests:
+      cpu: 100m
+      memory: 128Mi
+    limits:
+      cpu: 500m
+      memory: 512Mi
+
+postgres:
+  enabled: false
+  image: postgres:16
+  service:
+    port: 5432
+  secretName: django-secrets
+  resources:
+    requests:
+      cpu: 100m
+      memory: 128Mi
+    limits:
+      cpu: 500m
+      memory: 512Mi
+  persistence:
+    enabled: false
+    accessModes:
+      - ReadWriteOnce
+    size: 5Gi
+    storageClassName: gp3
+
+autoscaling:
+  enabled: true
+  minReplicas: 2
+  maxReplicas: 6
+  targetCPUUtilizationPercentage: 70
+
+ingress:
+  enabled: false
+  className: nginx
+  host: ""
+  tls: false
+  secretName: django-app-tls

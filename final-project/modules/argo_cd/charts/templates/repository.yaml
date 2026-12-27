@@ -1,0 +1,16 @@
+﻿apiVersion: v1
+kind: Secret
+metadata:
+  name: {{ .Values.repository.name }}
+  namespace: argocd
+  labels:
+    argocd.argoproj.io/secret-type: repository
+type: Opaque
+stringData:
+  url: {{ required "repository.url must be provided" .Values.repository.url | quote }}
+  name: {{ .Values.repository.name | quote }}
+  type: git
+  {{- if and .Values.repository.username .Values.repository.password }}
+  username: {{ .Values.repository.username | quote }}
+  password: {{ .Values.repository.password | quote }}
+  {{- end }}
