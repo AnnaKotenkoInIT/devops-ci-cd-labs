@@ -87,6 +87,8 @@ spec:
                 container('git') {
                     checkout scm
                     script {
+                        sh 'git config --global --add safe.directory "$WORKSPACE"'
+
                         env.SKIP_CI = sh(
                             script: 'git log -1 --pretty=%B',
                             returnStdout: true
