@@ -1,0 +1,2 @@
+﻿bucket_name = "final-project-terraform-state-REPLACE_WITH_ACCOUNT_ID"
+table_name  = "final-project-terraform-locks"
