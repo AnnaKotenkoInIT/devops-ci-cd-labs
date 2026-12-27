@@ -1,7 +1,7 @@
 ﻿django:
   image:
     repository: 215493805618.dkr.ecr.eu-north-1.amazonaws.com/final-project-django
-    tag: "latest"
+    tag: "5"
     pullPolicy: Always
 
   service:
