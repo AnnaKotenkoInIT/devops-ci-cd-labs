@@ -1,4 +1,4 @@
-django:
+﻿django:
   image:
     repository: 215493805618.dkr.ecr.eu-north-1.amazonaws.com/final-project-django
     tag: "latest"
@@ -14,7 +14,7 @@ django:
     DJANGO_ALLOWED_HOSTS: "*"
     POSTGRES_DB: "appdb"
     POSTGRES_USER: "dbadmin"
-    POSTGRES_HOST: "REPLACE_WITH_RDS_ENDPOINT"
+    POSTGRES_HOST: "final-project.c3kgocgkukpb.eu-north-1.rds.amazonaws.com"
     POSTGRES_PORT: "5432"
 
   secretName: django-secrets
